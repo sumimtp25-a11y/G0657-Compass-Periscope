@@ -171,6 +171,7 @@ const state = {
   lastTime: 0,
   hitFlash: 0,
   pressure: 18, // 0..100 central pressure gauge
+  displayPressure: 18, // smoothed needle value
   pressureCritical: false,
 };
 
@@ -468,21 +469,44 @@ function update(dt) {
     }
   }
 
-  // Update central pressure gauge based on nearest patrol proximity
+  // Update central pressure gauge dynamically based on navigation state
   let minPatrolDist = Infinity;
   for (const p of patrols) {
     minPatrolDist = Math.min(minPatrolDist, Math.hypot(player.x - p.x, player.y - p.y));
   }
+
+  const speed = Math.hypot(player.vx, player.vy);
+  const speedRatio = speed / player.maxSpeed;
+  const nearBorder =
+    player.x < 56 ||
+    player.x > canvas.width - 56 ||
+    player.y < 56 ||
+    player.y > canvas.height - 56;
+
+  let pressureDelta = 0;
+  // Navigation speed adds slight strain unless inside a verified corridor
+  pressureDelta += speedRatio * (periscope.corridorConfirmed ? 2 : 6);
+  // Patrol proximity increases pressure sharply
   if (minPatrolDist < 120) {
-    state.pressure = Math.min(100, state.pressure + dt * 16);
-  } else if (periscope.corridorConfirmed) {
-    state.pressure = Math.max(0, state.pressure - dt * 10);
-  } else {
-    state.pressure = Math.max(0, state.pressure - dt * 4);
+    pressureDelta += 14 + (1 - minPatrolDist / 120) * 12;
   }
+  // Navigating close to chart borders adds minor pressure
+  if (nearBorder) {
+    pressureDelta += 5;
+  }
+  // Relief when calm, stationary, or inside a verified corridor
+  if (periscope.corridorConfirmed) {
+    pressureDelta -= 12;
+  } else if (minPatrolDist >= 120) {
+    pressureDelta -= speedRatio < 0.15 ? 8 : 4;
+  }
+
+  state.pressure = Math.max(0, Math.min(100, state.pressure + pressureDelta * dt));
+  state.displayPressure += (state.pressure - state.displayPressure) * Math.min(1, 8 * dt);
   state.pressureCritical = state.pressure >= 75;
   if (state.pressure >= 100) {
     state.pressure = 0;
+    state.displayPressure = 0;
     state.score = Math.max(0, state.score - 1);
     scoreEl.textContent = state.score;
     state.hitFlash = 0.95;
@@ -721,7 +745,7 @@ function drawPressureGauge(c) {
   const startA = Math.PI * 0.78;
   const endA = Math.PI * 2.22;
   const critA = startA + (endA - startA) * 0.75;
-  const valA = startA + (endA - startA) * (state.pressure / 100);
+  const valA = startA + (endA - startA) * (state.displayPressure / 100);
 
   c.save();
   c.translate(gx, gy);
