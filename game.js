@@ -171,14 +171,16 @@ const state = {
   lastTime: 0,
 };
 
-// --- Player ---
+// --- Player Character ---
 const player = {
-  x: canvas.width / 2 - 20,
-  y: canvas.height / 2 - 20,
-  width: 36,
-  height: 36,
-  speed: 260, // pixels per second
-  color: "#1d4ed8",
+  x: canvas.width / 2,
+  y: canvas.height / 2,
+  radius: 16,
+  speed: 240, // pixels per second
+  angle: 0, // facing direction in radians
+  moving: false,
+  color: "#1e3a8a",
+  trimColor: "#f8fafc",
 };
 
 // --- Collectible Target ---
@@ -212,12 +214,11 @@ function respawnTarget() {
   target.y = padding + Math.random() * (canvas.height - padding * 2);
 }
 
-function isColliding(rect, circle) {
-  const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.width));
-  const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.height));
-  const dx = circle.x - closestX;
-  const dy = circle.y - closestY;
-  return dx * dx + dy * dy <= circle.radius * circle.radius;
+function isColliding(a, b) {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const distSum = a.radius + b.radius;
+  return dx * dx + dy * dy <= distSum * distSum;
 }
 
 // --- Update Game Logic ---
@@ -232,20 +233,23 @@ function update(dt) {
   if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
   if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
 
-  // Normalize diagonal movement
-  if (dx !== 0 && dy !== 0) {
-    const inv = 1 / Math.sqrt(2);
-    dx *= inv;
-    dy *= inv;
+  player.moving = dx !== 0 || dy !== 0;
+
+  // Normalize diagonal movement & update facing angle
+  if (player.moving) {
+    const len = Math.hypot(dx, dy);
+    dx /= len;
+    dy /= len;
+    player.angle = Math.atan2(dy, dx);
   }
 
   player.x += dx * player.speed * dt;
   player.y += dy * player.speed * dt;
 
   // Keep player inside canvas border
-  const margin = 18;
-  player.x = Math.max(margin, Math.min(canvas.width - player.width - margin, player.x));
-  player.y = Math.max(margin, Math.min(canvas.height - player.height - margin, player.y));
+  const margin = 18 + player.radius;
+  player.x = Math.max(margin, Math.min(canvas.width - margin, player.x));
+  player.y = Math.max(margin, Math.min(canvas.height - margin, player.y));
 
   // Check collision with target
   if (isColliding(player, target)) {
@@ -253,6 +257,40 @@ function update(dt) {
     scoreEl.textContent = state.score;
     respawnTarget();
   }
+}
+
+function drawPlayer(c) {
+  c.save();
+  c.translate(player.x, player.y);
+  c.rotate(player.angle);
+
+  // Soft shadow on parchment
+  c.fillStyle = "rgba(42, 30, 18, 0.28)";
+  c.beginPath();
+  c.ellipse(-2, 4, player.radius + 2, player.radius * 0.72, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // Character body (explorer vessel / arrow marker)
+  c.beginPath();
+  c.moveTo(player.radius + 4, 0); // bow (front)
+  c.lineTo(-player.radius + 2, -player.radius * 0.75);
+  c.lineTo(-player.radius * 0.45, 0);
+  c.lineTo(-player.radius + 2, player.radius * 0.75);
+  c.closePath();
+
+  c.fillStyle = player.color;
+  c.fill();
+  c.strokeStyle = player.trimColor;
+  c.lineWidth = 2;
+  c.stroke();
+
+  // Small center lantern/compass dot
+  c.beginPath();
+  c.arc(2, 0, 3.5, 0, Math.PI * 2);
+  c.fillStyle = "#facc15";
+  c.fill();
+
+  c.restore();
 }
 
 // --- Render Scene ---
@@ -269,12 +307,8 @@ function render() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Draw player
-  ctx.fillStyle = player.color;
-  ctx.fillRect(player.x, player.y, player.width, player.height);
-  ctx.strokeStyle = "#1e3a8a";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(player.x, player.y, player.width, player.height);
+  // Draw player character
+  drawPlayer(ctx);
 
   // Pause overlay
   if (state.paused) {
