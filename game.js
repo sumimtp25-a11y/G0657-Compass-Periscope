@@ -170,12 +170,13 @@ function buildCartographerChart() {
 
 // --- Game State ---
 const state = {
+  level: 1,
   score: 0,
   paused: false,
   lastTime: 0,
   hitFlash: 0,
-  pressure: 18, // 0..100 central pressure gauge
-  displayPressure: 18, // smoothed needle value
+  pressure: 10, // calm starter pressure (0..100)
+  displayPressure: 10, // smoothed needle value
   pressureCritical: false,
 };
 
@@ -204,7 +205,7 @@ const target = {
   color: "#b91c1c",
 };
 
-// --- Patrolling Entities ---
+// --- Patrolling Entities (Calm Starter Level) ---
 function randomMapPoint(margin = 48) {
   return {
     x: margin + Math.random() * (canvas.width - margin * 2),
@@ -215,42 +216,27 @@ function randomMapPoint(margin = 48) {
 const patrols = [
   {
     type: "linear",
-    x: 140,
-    y: 220,
-    startX: 110,
-    startY: 220,
-    endX: 340,
-    endY: 220,
-    speed: 95,
+    x: 240,
+    y: 120,
+    startX: 160,
+    startY: 120,
+    endX: 380,
+    endY: 120,
+    speed: 48, // calm starter speed
     radius: 13,
     color: "#991b1b",
   },
   {
     type: "linear",
     x: 610,
-    y: 120,
+    y: 350,
     startX: 610,
-    startY: 80,
+    startY: 250,
     endX: 610,
-    endY: 360,
-    speed: 115,
+    endY: 420,
+    speed: 52, // calm starter speed
     radius: 13,
     color: "#991b1b",
-  },
-  {
-    type: "orbit",
-    centerX: 430,
-    centerY: 310,
-    targetCenterX: 430,
-    targetCenterY: 310,
-    driftTimer: 4,
-    orbitR: 65,
-    angle: 0,
-    angularSpeed: 1.4,
-    x: 495,
-    y: 310,
-    radius: 12,
-    color: "#7f1d1d",
   },
 ];
 
@@ -883,9 +869,10 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
-// Build offscreen chart once and start the game
+// Build offscreen chart once and start on the calm starter level
 buildCartographerChart();
-respawnTarget();
+target.x = 640;
+target.y = 250;
 requestAnimationFrame((timestamp) => {
   state.lastTime = timestamp;
   gameLoop(timestamp);
