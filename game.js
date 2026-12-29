@@ -175,8 +175,12 @@ const state = {
 const player = {
   x: canvas.width / 2,
   y: canvas.height / 2,
+  vx: 0,
+  vy: 0,
   radius: 16,
-  speed: 240, // pixels per second
+  maxSpeed: 280, // pixels per second
+  accel: 1200, // acceleration (px/s^2)
+  friction: 8, // damping factor when coasting
   angle: 0, // facing direction in radians
   moving: false,
   color: "#1e3a8a",
@@ -225,31 +229,74 @@ function isColliding(a, b) {
 function update(dt) {
   if (state.paused) return;
 
-  let dx = 0;
-  let dy = 0;
+  let inputX = 0;
+  let inputY = 0;
 
-  if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
-  if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
-  if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
-  if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
+  if (keys.has("ArrowLeft") || keys.has("KeyA")) inputX -= 1;
+  if (keys.has("ArrowRight") || keys.has("KeyD")) inputX += 1;
+  if (keys.has("ArrowUp") || keys.has("KeyW")) inputY -= 1;
+  if (keys.has("ArrowDown") || keys.has("KeyS")) inputY += 1;
 
-  player.moving = dx !== 0 || dy !== 0;
+  player.moving = inputX !== 0 || inputY !== 0;
 
-  // Normalize diagonal movement & update facing angle
   if (player.moving) {
-    const len = Math.hypot(dx, dy);
-    dx /= len;
-    dy /= len;
-    player.angle = Math.atan2(dy, dx);
+    // Normalize diagonal input
+    const len = Math.hypot(inputX, inputY);
+    inputX /= len;
+    inputY /= len;
+
+    // Smooth acceleration
+    player.vx += inputX * player.accel * dt;
+    player.vy += inputY * player.accel * dt;
+
+    // Clamp to max speed
+    const speed = Math.hypot(player.vx, player.vy);
+    if (speed > player.maxSpeed) {
+      player.vx = (player.vx / speed) * player.maxSpeed;
+      player.vy = (player.vy / speed) * player.maxSpeed;
+    }
+
+    // Smoothly rotate toward movement direction (shortest angle)
+    const targetAngle = Math.atan2(player.vy, player.vx);
+    let diff = targetAngle - player.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    player.angle += diff * Math.min(1, 12 * dt);
+  } else {
+    // Apply smooth friction/deceleration
+    const damping = Math.exp(-player.friction * dt);
+    player.vx *= damping;
+    player.vy *= damping;
+    if (Math.hypot(player.vx, player.vy) < 1) {
+      player.vx = 0;
+      player.vy = 0;
+    }
   }
 
-  player.x += dx * player.speed * dt;
-  player.y += dy * player.speed * dt;
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
 
-  // Keep player inside canvas border
-  const margin = 18 + player.radius;
-  player.x = Math.max(margin, Math.min(canvas.width - margin, player.x));
-  player.y = Math.max(margin, Math.min(canvas.height - margin, player.y));
+  // Keep player inside the cartographer border frame & zero edge velocity
+  const minX = 18 + player.radius;
+  const maxX = canvas.width - 18 - player.radius;
+  const minY = 18 + player.radius;
+  const maxY = canvas.height - 18 - player.radius;
+
+  if (player.x < minX) {
+    player.x = minX;
+    player.vx = 0;
+  } else if (player.x > maxX) {
+    player.x = maxX;
+    player.vx = 0;
+  }
+
+  if (player.y < minY) {
+    player.y = minY;
+    player.vy = 0;
+  } else if (player.y > maxY) {
+    player.y = maxY;
+    player.vy = 0;
+  }
 
   // Check collision with target
   if (isColliding(player, target)) {
