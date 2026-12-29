@@ -284,6 +284,24 @@ function respawnTarget() {
   target.y = padding + Math.random() * (canvas.height - padding * 2);
 }
 
+function distPointToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function isCorridorClear(x1, y1, x2, y2, clearance = 28) {
+  for (const p of patrols) {
+    if (distPointToSegment(p.x, p.y, x1, y1, x2, y2) < p.radius + clearance) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function isColliding(a, b) {
   const dx = a.x - b.x;
   const dy = a.y - b.y;
@@ -426,15 +444,13 @@ function update(dt) {
     }
   }
 
-  // Update azimuth needle periscope bearing & safe-corridor alignment
+  // Update azimuth needle periscope bearing & safe-corridor clearance check
   const rawDeg = (periscope.angle * 180) / Math.PI + 90;
   periscope.bearingDeg = ((Math.round(rawDeg) % 360) + 360) % 360;
 
-  const targetAngle = Math.atan2(target.y - player.y, target.x - player.x);
-  let diff = targetAngle - periscope.angle;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  while (diff < -Math.PI) diff += Math.PI * 2;
-  periscope.onSafeCorridor = Math.abs(diff) <= periscope.coneHalfAngle;
+  const endX = player.x + Math.cos(periscope.angle) * periscope.range;
+  const endY = player.y + Math.sin(periscope.angle) * periscope.range;
+  periscope.onSafeCorridor = isCorridorClear(player.x, player.y, endX, endY, 26);
 }
 
 function drawAzimuthPeriscope(c) {
@@ -581,10 +597,49 @@ function drawPatrols(c) {
   }
 }
 
+function drawSafeCorridors(c) {
+  // Draw dynamic safe navigation corridor between player and target
+  const clear = isCorridorClear(player.x, player.y, target.x, target.y, 28);
+  const dx = target.x - player.x;
+  const dy = target.y - player.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+
+  const angle = Math.atan2(dy, dx);
+  const halfWidth = 22;
+
+  c.save();
+  c.translate(player.x, player.y);
+  c.rotate(angle);
+
+  c.fillStyle = clear
+    ? "rgba(20, 184, 166, 0.14)"
+    : "rgba(220, 38, 38, 0.12)";
+  c.fillRect(0, -halfWidth, len, halfWidth * 2);
+
+  c.strokeStyle = clear
+    ? "rgba(15, 118, 110, 0.55)"
+    : "rgba(185, 28, 28, 0.5)";
+  c.lineWidth = 1.25;
+  c.setLineDash([8, 6]);
+  c.beginPath();
+  c.moveTo(0, -halfWidth);
+  c.lineTo(len, -halfWidth);
+  c.moveTo(0, halfWidth);
+  c.lineTo(len, halfWidth);
+  c.stroke();
+  c.setLineDash([]);
+
+  c.restore();
+}
+
 // --- Render Scene ---
 function render() {
   // Stamp the pre-rendered unseen cartographer chart canvas
   ctx.drawImage(chartCanvas, 0, 0);
+
+  // Draw dynamic safe navigation corridor between patrolling entities
+  drawSafeCorridors(ctx);
 
   // Draw patrolling entities & routes
   drawPatrols(ctx);
