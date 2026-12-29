@@ -10,9 +10,17 @@
   <div class="game-container">
     <div class="hud">
       <span>Score: <strong id="score">0</strong></span>
-      <span class="hint">Move: WASD / Arrows · Periscope: Mouse · Pause: Space</span>
+      <span class="pressure-hud">
+        Pressure: <strong id="pressureValue">18%</strong>
+        <span class="pressure-bar">
+          <span id="pressureFill" class="pressure-fill"></span>
+        </span>
+      </span>
+      <span>Bearing: <strong id="bearingValue">000°</strong></span>
+      <span id="statusBadge" class="status-badge">CLEAR</span>
     </div>
     <canvas id="gameCanvas" width="800" height="500"></canvas>
+    <div class="hint-bar">Move: WASD / Arrows · Periscope: Mouse · Pause: Space</div>
   </div>
 
   <script src="game.js"></script>

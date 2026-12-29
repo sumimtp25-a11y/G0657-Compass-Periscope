@@ -1,6 +1,10 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const scoreEl = document.getElementById("score");
+const pressureValueEl = document.getElementById("pressureValue");
+const pressureFillEl = document.getElementById("pressureFill");
+const bearingValueEl = document.getElementById("bearingValue");
+const statusBadgeEl = document.getElementById("statusBadge");
 
 // --- Offscreen (Unseen) Cartographer Chart Canvas ---
 const chartCanvas = document.createElement("canvas");
@@ -510,6 +514,26 @@ function update(dt) {
     state.score = Math.max(0, state.score - 1);
     scoreEl.textContent = state.score;
     state.hitFlash = 0.95;
+  }
+
+  // Update HTML HUD
+  const pct = Math.round(state.pressure);
+  pressureValueEl.textContent = `${pct}%`;
+  pressureFillEl.style.width = `${pct}%`;
+  pressureFillEl.classList.toggle("critical", state.pressureCritical);
+  bearingValueEl.textContent = `${String(periscope.bearingDeg).padStart(3, "0")}°`;
+
+  statusBadgeEl.classList.remove("caution", "critical");
+  if (state.pressureCritical) {
+    statusBadgeEl.textContent = "CRITICAL";
+    statusBadgeEl.classList.add("critical");
+  } else if (!periscope.onSafeCorridor) {
+    statusBadgeEl.textContent = "CAUTION";
+    statusBadgeEl.classList.add("caution");
+  } else if (periscope.corridorConfirmed) {
+    statusBadgeEl.textContent = "VERIFIED";
+  } else {
+    statusBadgeEl.textContent = "CLEAR";
   }
 
   // Update azimuth needle periscope bearing & connect scan to safe-corridor detection
