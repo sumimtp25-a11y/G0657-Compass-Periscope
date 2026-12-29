@@ -196,6 +196,13 @@ const target = {
 };
 
 // --- Patrolling Entities ---
+function randomMapPoint(margin = 48) {
+  return {
+    x: margin + Math.random() * (canvas.width - margin * 2),
+    y: margin + Math.random() * (canvas.height - margin * 2),
+  };
+}
+
 const patrols = [
   {
     type: "linear",
@@ -206,7 +213,6 @@ const patrols = [
     endX: 340,
     endY: 220,
     speed: 95,
-    dir: 1,
     radius: 13,
     color: "#991b1b",
   },
@@ -218,8 +224,7 @@ const patrols = [
     startY: 80,
     endX: 610,
     endY: 360,
-    speed: 110,
-    dir: 1,
+    speed: 115,
     radius: 13,
     color: "#991b1b",
   },
@@ -227,6 +232,9 @@ const patrols = [
     type: "orbit",
     centerX: 430,
     centerY: 310,
+    targetCenterX: 430,
+    targetCenterY: 310,
+    driftTimer: 4,
     orbitR: 65,
     angle: 0,
     angularSpeed: 1.4,
@@ -363,32 +371,49 @@ function update(dt) {
     respawnTarget();
   }
 
-  // Update patrolling entities
+  // Update patrolling entities dynamically across the map
   for (const p of patrols) {
     if (p.type === "linear") {
-      const dx = p.endX - p.startX;
-      const dy = p.endY - p.startY;
-      const dist = Math.hypot(dx, dy) || 1;
-      const step = (p.speed * dt * p.dir) / dist;
+      const dx = p.endX - p.x;
+      const dy = p.endY - p.y;
+      const dist = Math.hypot(dx, dy);
+      const step = p.speed * dt;
 
-      p.x += dx * step;
-      p.y += dy * step;
-
-      const proj = ((p.x - p.startX) * dx + (p.y - p.startY) * dy) / (dist * dist);
-      if (proj >= 1) {
+      if (dist <= step || dist < 1) {
+        // Reached waypoint — pick a new dynamic destination across the map
         p.x = p.endX;
         p.y = p.endY;
-        p.dir = -1;
-      } else if (proj <= 0) {
-        p.x = p.startX;
-        p.y = p.startY;
-        p.dir = 1;
+        p.startX = p.x;
+        p.startY = p.y;
+        const next = randomMapPoint(52);
+        p.endX = next.x;
+        p.endY = next.y;
+        p.speed = 85 + Math.random() * 65;
+      } else {
+        p.x += (dx / dist) * step;
+        p.y += (dy / dist) * step;
       }
     } else if (p.type === "orbit") {
+      p.driftTimer -= dt;
+      if (p.driftTimer <= 0) {
+        const next = randomMapPoint(p.orbitR + 36);
+        p.targetCenterX = next.x;
+        p.targetCenterY = next.y;
+        p.driftTimer = 4 + Math.random() * 4;
+      }
+      // Smoothly drift orbit center toward new map region
+      p.centerX += (p.targetCenterX - p.centerX) * Math.min(1, 0.8 * dt);
+      p.centerY += (p.targetCenterY - p.centerY) * Math.min(1, 0.8 * dt);
+
       p.angle += p.angularSpeed * dt;
       p.x = p.centerX + Math.cos(p.angle) * p.orbitR;
       p.y = p.centerY + Math.sin(p.angle) * p.orbitR;
     }
+
+    // Clamp patrol inside chart border
+    const pm = 18 + p.radius;
+    p.x = Math.max(pm, Math.min(canvas.width - pm, p.x));
+    p.y = Math.max(pm, Math.min(canvas.height - pm, p.y));
 
     // Check collision with player
     if (isColliding(player, p)) {
