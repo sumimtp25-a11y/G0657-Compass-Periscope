@@ -251,6 +251,9 @@ const periscope = {
   range: 240,
   coneHalfAngle: 0.14, // ~8 deg either side
   onSafeCorridor: false,
+  corridorAligned: false,
+  scanProgress: 0, // 0..1 while scanning a clear corridor
+  corridorConfirmed: false,
   bearingDeg: 0,
 };
 
@@ -444,13 +447,34 @@ function update(dt) {
     }
   }
 
-  // Update azimuth needle periscope bearing & safe-corridor clearance check
+  // Update azimuth needle periscope bearing & connect scan to safe-corridor detection
   const rawDeg = (periscope.angle * 180) / Math.PI + 90;
   periscope.bearingDeg = ((Math.round(rawDeg) % 360) + 360) % 360;
 
   const endX = player.x + Math.cos(periscope.angle) * periscope.range;
   const endY = player.y + Math.sin(periscope.angle) * periscope.range;
-  periscope.onSafeCorridor = isCorridorClear(player.x, player.y, endX, endY, 26);
+  const beamClear = isCorridorClear(player.x, player.y, endX, endY, 26);
+
+  const targetAngle = Math.atan2(target.y - player.y, target.x - player.x);
+  let angleDiff = targetAngle - periscope.angle;
+  while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+  while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+  periscope.corridorAligned = Math.abs(angleDiff) <= periscope.coneHalfAngle * 1.4;
+  periscope.onSafeCorridor = beamClear;
+
+  const corridorClear = isCorridorClear(player.x, player.y, target.x, target.y, 28);
+  if (periscope.corridorAligned && beamClear && corridorClear) {
+    periscope.scanProgress = Math.min(1, periscope.scanProgress + dt * 1.4);
+    if (periscope.scanProgress >= 1) {
+      periscope.corridorConfirmed = true;
+    }
+  } else {
+    periscope.scanProgress = Math.max(0, periscope.scanProgress - dt * 1.8);
+    if (!corridorClear) {
+      periscope.corridorConfirmed = false;
+    }
+  }
 }
 
 function drawAzimuthPeriscope(c) {
@@ -516,10 +540,17 @@ function drawAzimuthPeriscope(c) {
   c.fill();
   c.restore();
 
-  // Bearing readout label
-  const label = periscope.onSafeCorridor
-    ? `${String(periscope.bearingDeg).padStart(3, "0")}° SAFE`
-    : `${String(periscope.bearingDeg).padStart(3, "0")}°`;
+  // Bearing readout label & scan state
+  let label = `${String(periscope.bearingDeg).padStart(3, "0")}°`;
+  if (!periscope.onSafeCorridor) {
+    label += " HAZARD";
+  } else if (periscope.corridorConfirmed) {
+    label += " VERIFIED";
+  } else if (periscope.corridorAligned && periscope.scanProgress > 0) {
+    label += ` SCAN ${Math.round(periscope.scanProgress * 100)}%`;
+  } else {
+    label += " SAFE";
+  }
   c.font = "bold 11px Georgia, serif";
   c.textAlign = "center";
   c.textBaseline = "bottom";
@@ -612,15 +643,19 @@ function drawSafeCorridors(c) {
   c.translate(player.x, player.y);
   c.rotate(angle);
 
-  c.fillStyle = clear
-    ? "rgba(20, 184, 166, 0.14)"
-    : "rgba(220, 38, 38, 0.12)";
+  c.fillStyle = !clear
+    ? "rgba(220, 38, 38, 0.14)"
+    : periscope.corridorConfirmed
+      ? "rgba(16, 185, 129, 0.24)"
+      : "rgba(20, 184, 166, 0.12)";
   c.fillRect(0, -halfWidth, len, halfWidth * 2);
 
-  c.strokeStyle = clear
-    ? "rgba(15, 118, 110, 0.55)"
-    : "rgba(185, 28, 28, 0.5)";
-  c.lineWidth = 1.25;
+  c.strokeStyle = !clear
+    ? "rgba(185, 28, 28, 0.55)"
+    : periscope.corridorConfirmed
+      ? "rgba(5, 150, 105, 0.85)"
+      : "rgba(15, 118, 110, 0.45)";
+  c.lineWidth = periscope.corridorConfirmed ? 2 : 1.25;
   c.setLineDash([8, 6]);
   c.beginPath();
   c.moveTo(0, -halfWidth);
