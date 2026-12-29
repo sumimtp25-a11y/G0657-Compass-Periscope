@@ -195,6 +195,15 @@ const target = {
   color: "#b91c1c",
 };
 
+// --- Periscope / Azimuth Needle ---
+const periscope = {
+  angle: 0, // bearing in radians
+  range: 240,
+  coneHalfAngle: 0.14, // ~8 deg either side
+  onSafeCorridor: false,
+  bearingDeg: 0,
+};
+
 // --- Input Handling ---
 const keys = new Set();
 
@@ -209,6 +218,13 @@ window.addEventListener("keydown", (e) => {
 
 window.addEventListener("keyup", (e) => {
   keys.delete(e.code);
+});
+
+canvas.addEventListener("mousemove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+  const my = ((e.clientY - rect.top) / rect.height) * canvas.height;
+  periscope.angle = Math.atan2(my - player.y, mx - player.x);
 });
 
 // --- Helpers ---
@@ -304,6 +320,92 @@ function update(dt) {
     scoreEl.textContent = state.score;
     respawnTarget();
   }
+
+  // Update azimuth needle periscope bearing & safe-corridor alignment
+  const rawDeg = (periscope.angle * 180) / Math.PI + 90;
+  periscope.bearingDeg = ((Math.round(rawDeg) % 360) + 360) % 360;
+
+  const targetAngle = Math.atan2(target.y - player.y, target.x - player.x);
+  let diff = targetAngle - periscope.angle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  periscope.onSafeCorridor = Math.abs(diff) <= periscope.coneHalfAngle;
+}
+
+function drawAzimuthPeriscope(c) {
+  const color = periscope.onSafeCorridor ? "#0f766e" : "#7c2d12";
+  const coneFill = periscope.onSafeCorridor
+    ? "rgba(20, 184, 166, 0.22)"
+    : "rgba(180, 83, 9, 0.14)";
+
+  c.save();
+  c.translate(player.x, player.y);
+
+  // Periscope sight cone
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.arc(
+    0,
+    0,
+    periscope.range,
+    periscope.angle - periscope.coneHalfAngle,
+    periscope.angle + periscope.coneHalfAngle
+  );
+  c.closePath();
+  c.fillStyle = coneFill;
+  c.fill();
+
+  // Azimuth dial ring around player
+  const ringR = player.radius + 14;
+  c.strokeStyle = "rgba(74, 56, 36, 0.45)";
+  c.lineWidth = 1;
+  c.beginPath();
+  c.arc(0, 0, ringR, 0, Math.PI * 2);
+  c.stroke();
+
+  // Tick marks every 30°
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
+    const inner = i % 3 === 0 ? ringR - 5 : ringR - 3;
+    c.beginPath();
+    c.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+    c.lineTo(Math.cos(a) * ringR, Math.sin(a) * ringR);
+    c.stroke();
+  }
+
+  // Azimuth needle line
+  c.save();
+  c.rotate(periscope.angle);
+  c.strokeStyle = color;
+  c.lineWidth = 2;
+  c.setLineDash([6, 4]);
+  c.beginPath();
+  c.moveTo(ringR, 0);
+  c.lineTo(periscope.range, 0);
+  c.stroke();
+  c.setLineDash([]);
+
+  // Needle pointer tip on the dial ring
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(ringR + 9, 0);
+  c.lineTo(ringR - 3, -5);
+  c.lineTo(ringR - 3, 5);
+  c.closePath();
+  c.fill();
+  c.restore();
+
+  // Bearing readout label
+  const label = periscope.onSafeCorridor
+    ? `${String(periscope.bearingDeg).padStart(3, "0")}° SAFE`
+    : `${String(periscope.bearingDeg).padStart(3, "0")}°`;
+  c.font = "bold 11px Georgia, serif";
+  c.textAlign = "center";
+  c.textBaseline = "bottom";
+  c.fillStyle = color;
+  c.fillText(label, 0, -ringR - 6);
+
+  c.restore();
 }
 
 function drawPlayer(c) {
@@ -353,6 +455,9 @@ function render() {
   ctx.strokeStyle = "#fef2f2";
   ctx.lineWidth = 2;
   ctx.stroke();
+
+  // Draw azimuth needle periscope
+  drawAzimuthPeriscope(ctx);
 
   // Draw player character
   drawPlayer(ctx);
