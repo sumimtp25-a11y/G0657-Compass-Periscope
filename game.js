@@ -171,6 +171,8 @@ function buildCartographerChart() {
 // --- Game State ---
 const state = {
   level: 1,
+  levelGoal: 3, // Level 1 objective: collect 3 target markers
+  levelComplete: false,
   score: 0,
   paused: false,
   lastTime: 0,
@@ -256,9 +258,15 @@ const periscope = {
 const keys = new Set();
 
 window.addEventListener("keydown", (e) => {
+  if (state.levelComplete && (e.code === "KeyR" || e.code === "Enter")) {
+    resetLevel1();
+    return;
+  }
   if (e.code === "Space") {
     e.preventDefault();
-    state.paused = !state.paused;
+    if (!state.levelComplete) {
+      state.paused = !state.paused;
+    }
     return;
   }
   keys.add(e.code);
@@ -276,6 +284,31 @@ canvas.addEventListener("mousemove", (e) => {
 });
 
 // --- Helpers ---
+function resetLevel1() {
+  state.level = 1;
+  state.levelGoal = 3;
+  state.levelComplete = false;
+  state.score = 0;
+  state.paused = false;
+  state.hitFlash = 0;
+  state.pressure = 10;
+  state.displayPressure = 10;
+  state.pressureCritical = false;
+  scoreEl.textContent = "0";
+
+  player.x = canvas.width / 2;
+  player.y = canvas.height / 2;
+  player.vx = 0;
+  player.vy = 0;
+  player.invulnTimer = 0;
+
+  periscope.scanProgress = 0;
+  periscope.corridorConfirmed = false;
+
+  target.x = 640;
+  target.y = 250;
+}
+
 function respawnTarget() {
   const padding = target.radius + 24;
   target.x = padding + Math.random() * (canvas.width - padding * 2);
@@ -309,7 +342,7 @@ function isColliding(a, b) {
 
 // --- Update Game Logic ---
 function update(dt) {
-  if (state.paused) return;
+  if (state.paused || state.levelComplete) return;
 
   let inputX = 0;
   let inputY = 0;
@@ -383,11 +416,16 @@ function update(dt) {
   // Check collision with target
   if (isColliding(player, target)) {
     state.score += 1;
-    scoreEl.textContent = state.score;
+    scoreEl.textContent = `${state.score}/${state.levelGoal}`;
     state.pressure = Math.max(0, state.pressure - 18);
     periscope.scanProgress = 0;
     periscope.corridorConfirmed = false;
-    respawnTarget();
+
+    if (state.score >= state.levelGoal) {
+      state.levelComplete = true;
+    } else {
+      respawnTarget();
+    }
   }
 
   // Update patrolling entities dynamically across the map
@@ -846,8 +884,29 @@ function render() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
-  // Pause overlay
-  if (state.paused) {
+  // Level 1 Complete overlay
+  if (state.levelComplete) {
+    ctx.fillStyle = "rgba(42, 30, 18, 0.72)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#f9f1e1";
+    ctx.font = "bold 30px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("LEVEL 1 COMPLETE", canvas.width / 2, canvas.height / 2 - 22);
+
+    ctx.font = "16px Georgia, serif";
+    ctx.fillStyle = "#e6d2aa";
+    ctx.fillText(
+      `Objectives: ${state.score}/${state.levelGoal} · Final Pressure: ${Math.round(state.pressure)}%`,
+      canvas.width / 2,
+      canvas.height / 2 + 12
+    );
+
+    ctx.font = "14px Georgia, serif";
+    ctx.fillStyle = "#facc15";
+    ctx.fillText("Press Enter or R to play again", canvas.width / 2, canvas.height / 2 + 44);
+  } else if (state.paused) {
     ctx.fillStyle = "rgba(42, 30, 18, 0.55)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#f9f1e1";
@@ -871,6 +930,7 @@ function gameLoop(timestamp) {
 
 // Build offscreen chart once and start on the calm starter level
 buildCartographerChart();
+scoreEl.textContent = `0/${state.levelGoal}`;
 target.x = 640;
 target.y = 250;
 requestAnimationFrame((timestamp) => {
