@@ -195,6 +195,48 @@ const target = {
   color: "#b91c1c",
 };
 
+// --- Patrolling Entities ---
+const patrols = [
+  {
+    type: "linear",
+    x: 140,
+    y: 220,
+    startX: 110,
+    startY: 220,
+    endX: 340,
+    endY: 220,
+    speed: 95,
+    dir: 1,
+    radius: 13,
+    color: "#991b1b",
+  },
+  {
+    type: "linear",
+    x: 610,
+    y: 120,
+    startX: 610,
+    startY: 80,
+    endX: 610,
+    endY: 360,
+    speed: 110,
+    dir: 1,
+    radius: 13,
+    color: "#991b1b",
+  },
+  {
+    type: "orbit",
+    centerX: 430,
+    centerY: 310,
+    orbitR: 65,
+    angle: 0,
+    angularSpeed: 1.4,
+    x: 495,
+    y: 310,
+    radius: 12,
+    color: "#7f1d1d",
+  },
+];
+
 // --- Periscope / Azimuth Needle ---
 const periscope = {
   angle: 0, // bearing in radians
@@ -321,6 +363,44 @@ function update(dt) {
     respawnTarget();
   }
 
+  // Update patrolling entities
+  for (const p of patrols) {
+    if (p.type === "linear") {
+      const dx = p.endX - p.startX;
+      const dy = p.endY - p.startY;
+      const dist = Math.hypot(dx, dy) || 1;
+      const step = (p.speed * dt * p.dir) / dist;
+
+      p.x += dx * step;
+      p.y += dy * step;
+
+      const proj = ((p.x - p.startX) * dx + (p.y - p.startY) * dy) / (dist * dist);
+      if (proj >= 1) {
+        p.x = p.endX;
+        p.y = p.endY;
+        p.dir = -1;
+      } else if (proj <= 0) {
+        p.x = p.startX;
+        p.y = p.startY;
+        p.dir = 1;
+      }
+    } else if (p.type === "orbit") {
+      p.angle += p.angularSpeed * dt;
+      p.x = p.centerX + Math.cos(p.angle) * p.orbitR;
+      p.y = p.centerY + Math.sin(p.angle) * p.orbitR;
+    }
+
+    // Check collision with player
+    if (isColliding(player, p)) {
+      state.score = Math.max(0, state.score - 1);
+      scoreEl.textContent = state.score;
+      player.x = canvas.width / 2;
+      player.y = canvas.height / 2;
+      player.vx = 0;
+      player.vy = 0;
+    }
+  }
+
   // Update azimuth needle periscope bearing & safe-corridor alignment
   const rawDeg = (periscope.angle * 180) / Math.PI + 90;
   periscope.bearingDeg = ((Math.round(rawDeg) % 360) + 360) % 360;
@@ -442,10 +522,47 @@ function drawPlayer(c) {
   c.restore();
 }
 
+function drawPatrols(c) {
+  for (const p of patrols) {
+    // Draw faint dashed patrol route
+    c.save();
+    c.strokeStyle = "rgba(153, 27, 27, 0.25)";
+    c.lineWidth = 1;
+    c.setLineDash([4, 4]);
+    c.beginPath();
+    if (p.type === "linear") {
+      c.moveTo(p.startX, p.startY);
+      c.lineTo(p.endX, p.endY);
+    } else if (p.type === "orbit") {
+      c.arc(p.centerX, p.centerY, p.orbitR, 0, Math.PI * 2);
+    }
+    c.stroke();
+    c.setLineDash([]);
+
+    // Draw patrol entity (hazard diamond marker)
+    c.translate(p.x, p.y);
+    c.fillStyle = p.color;
+    c.strokeStyle = "#fef2f2";
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(0, -p.radius);
+    c.lineTo(p.radius, 0);
+    c.lineTo(0, p.radius);
+    c.lineTo(-p.radius, 0);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.restore();
+  }
+}
+
 // --- Render Scene ---
 function render() {
   // Stamp the pre-rendered unseen cartographer chart canvas
   ctx.drawImage(chartCanvas, 0, 0);
+
+  // Draw patrolling entities & routes
+  drawPatrols(ctx);
 
   // Draw target marker
   ctx.beginPath();
