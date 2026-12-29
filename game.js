@@ -169,6 +169,7 @@ const state = {
   score: 0,
   paused: false,
   lastTime: 0,
+  hitFlash: 0,
 };
 
 // --- Player Character ---
@@ -183,6 +184,7 @@ const player = {
   friction: 8, // damping factor when coasting
   angle: 0, // facing direction in radians
   moving: false,
+  invulnTimer: 0, // brief grace period after collision
   color: "#1e3a8a",
   trimColor: "#f8fafc",
 };
@@ -436,14 +438,27 @@ function update(dt) {
     p.x = Math.max(pm, Math.min(canvas.width - pm, p.x));
     p.y = Math.max(pm, Math.min(canvas.height - pm, p.y));
 
-    // Check collision with player
-    if (isColliding(player, p)) {
+    // Update hit timers
+    if (player.invulnTimer > 0) {
+      player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+    }
+    if (state.hitFlash > 0) {
+      state.hitFlash = Math.max(0, state.hitFlash - dt * 2.5);
+    }
+
+    // Check collision with player (with invulnerability frames + knockback)
+    if (player.invulnTimer <= 0 && isColliding(player, p)) {
       state.score = Math.max(0, state.score - 1);
       scoreEl.textContent = state.score;
-      player.x = canvas.width / 2;
-      player.y = canvas.height / 2;
-      player.vx = 0;
-      player.vy = 0;
+      player.invulnTimer = 1.2;
+      state.hitFlash = 0.85;
+
+      const nx = player.x - p.x;
+      const ny = player.y - p.y;
+      const dist = Math.hypot(nx, ny) || 1;
+      const knockSpeed = 320;
+      player.vx = (nx / dist) * knockSpeed;
+      player.vy = (ny / dist) * knockSpeed;
     }
   }
 
@@ -561,6 +576,11 @@ function drawAzimuthPeriscope(c) {
 }
 
 function drawPlayer(c) {
+  // Blink gently during invulnerability frames
+  if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 10) % 2 === 0) {
+    return;
+  }
+
   c.save();
   c.translate(player.x, player.y);
   c.rotate(player.angle);
@@ -693,6 +713,12 @@ function render() {
 
   // Draw player character
   drawPlayer(ctx);
+
+  // Brief red flash on patrol collision
+  if (state.hitFlash > 0) {
+    ctx.fillStyle = `rgba(185, 28, 28, ${state.hitFlash * 0.28})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
 
   // Pause overlay
   if (state.paused) {
