@@ -170,6 +170,8 @@ const state = {
   paused: false,
   lastTime: 0,
   hitFlash: 0,
+  pressure: 18, // 0..100 central pressure gauge
+  pressureCritical: false,
 };
 
 // --- Player Character ---
@@ -391,6 +393,9 @@ function update(dt) {
   if (isColliding(player, target)) {
     state.score += 1;
     scoreEl.textContent = state.score;
+    state.pressure = Math.max(0, state.pressure - 18);
+    periscope.scanProgress = 0;
+    periscope.corridorConfirmed = false;
     respawnTarget();
   }
 
@@ -452,6 +457,7 @@ function update(dt) {
       scoreEl.textContent = state.score;
       player.invulnTimer = 1.2;
       state.hitFlash = 0.85;
+      state.pressure = Math.min(100, state.pressure + 22);
 
       const nx = player.x - p.x;
       const ny = player.y - p.y;
@@ -460,6 +466,26 @@ function update(dt) {
       player.vx = (nx / dist) * knockSpeed;
       player.vy = (ny / dist) * knockSpeed;
     }
+  }
+
+  // Update central pressure gauge based on nearest patrol proximity
+  let minPatrolDist = Infinity;
+  for (const p of patrols) {
+    minPatrolDist = Math.min(minPatrolDist, Math.hypot(player.x - p.x, player.y - p.y));
+  }
+  if (minPatrolDist < 120) {
+    state.pressure = Math.min(100, state.pressure + dt * 16);
+  } else if (periscope.corridorConfirmed) {
+    state.pressure = Math.max(0, state.pressure - dt * 10);
+  } else {
+    state.pressure = Math.max(0, state.pressure - dt * 4);
+  }
+  state.pressureCritical = state.pressure >= 75;
+  if (state.pressure >= 100) {
+    state.pressure = 0;
+    state.score = Math.max(0, state.score - 1);
+    scoreEl.textContent = state.score;
+    state.hitFlash = 0.95;
   }
 
   // Update azimuth needle periscope bearing & connect scan to safe-corridor detection
@@ -688,6 +714,69 @@ function drawSafeCorridors(c) {
   c.restore();
 }
 
+function drawPressureGauge(c) {
+  const gx = canvas.width / 2;
+  const gy = 58;
+  const r = 34;
+  const startA = Math.PI * 0.78;
+  const endA = Math.PI * 2.22;
+  const critA = startA + (endA - startA) * 0.75;
+  const valA = startA + (endA - startA) * (state.pressure / 100);
+
+  c.save();
+  c.translate(gx, gy);
+
+  // Dial backing
+  c.beginPath();
+  c.arc(0, 0, r + 4, 0, Math.PI * 2);
+  c.fillStyle = "rgba(244, 232, 207, 0.92)";
+  c.fill();
+  c.lineWidth = 2.5;
+  c.strokeStyle = state.pressureCritical ? "#b91c1c" : "rgba(74, 56, 36, 0.75)";
+  c.stroke();
+
+  // Normal arc
+  c.beginPath();
+  c.arc(0, 0, r - 4, startA, critA);
+  c.strokeStyle = "rgba(15, 118, 110, 0.55)";
+  c.lineWidth = 5;
+  c.stroke();
+
+  // Critical zone arc (>= 75%)
+  c.beginPath();
+  c.arc(0, 0, r - 4, critA, endA);
+  c.strokeStyle = state.pressureCritical ? "#dc2626" : "rgba(185, 28, 28, 0.65)";
+  c.lineWidth = 5;
+  c.stroke();
+
+  // Needle
+  c.save();
+  c.rotate(valA);
+  c.beginPath();
+  c.moveTo(-4, 0);
+  c.lineTo(r - 7, 0);
+  c.strokeStyle = state.pressureCritical ? "#991b1b" : "#1f2937";
+  c.lineWidth = 2;
+  c.stroke();
+  c.restore();
+
+  // Center pivot pin
+  c.beginPath();
+  c.arc(0, 0, 3.5, 0, Math.PI * 2);
+  c.fillStyle = "#78350f";
+  c.fill();
+
+  // Readout label
+  c.font = "bold 10px Georgia, serif";
+  c.textAlign = "center";
+  c.fillStyle = state.pressureCritical ? "#b91c1c" : "#4a3824";
+  c.fillText(`${Math.round(state.pressure)}%`, 0, 17);
+  c.font = "bold 9px Georgia, serif";
+  c.fillText(state.pressureCritical ? "CRITICAL" : "PRESSURE", 0, r + 15);
+
+  c.restore();
+}
+
 // --- Render Scene ---
 function render() {
   // Stamp the pre-rendered unseen cartographer chart canvas
@@ -713,6 +802,9 @@ function render() {
 
   // Draw player character
   drawPlayer(ctx);
+
+  // Draw central pressure gauge
+  drawPressureGauge(ctx);
 
   // Brief red flash on patrol collision
   if (state.hitFlash > 0) {
